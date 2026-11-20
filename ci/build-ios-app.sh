@@ -5,6 +5,7 @@ exec > >(tee artifacts-app/build.log) 2>&1
 xcodebuild -version
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 cp -R ci/overrides/. inputs/
+bash ci/prepare-ios-deps.sh
 cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
@@ -16,7 +17,10 @@ cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
   -DVITA3K_STATIC_AOT_SOURCE="$PWD/inputs/third_party/recomp/recomp" \
   -DVITA3K_STATIC_AOT_GENERATED="$PWD/inputs/generated" \
   -DRECOMP_MODULES="eboot;libc;libfios2;fw_sysmodule;fw_libSceFt2;fw_libpvf;fw_libsystemgesture;fw_libscemp4;fw_libsceavplayer" \
-  -DFFMPEG_GIT_SHA=e744193
+  -DFFMPEG_GIT_SHA=e744193 -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+  -DOPENSSL_ROOT_DIR="$PWD/build-ios-app/device-deps/openssl" \
+  -DOPENSSL_USE_STATIC_LIBS=ON \
+  -DMOLTENVK_ROOT="$PWD/build-ios-app/device-deps/MoltenVK/MoltenVK"
 cmake --build build-ios-app --target gakuen-k --parallel 3
 app=build-ios-app/bin/gakuen-k.app
 test -d "$app"

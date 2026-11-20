@@ -14,6 +14,7 @@
     <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>MinimumOSVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+    <key>SDL_FILESYSTEM_BASE_DIR_TYPE</key><string>bundle</string>
     <key>UIDeviceFamily</key><array><integer>1</integer></array>
     <key>UILaunchScreen</key><dict/>
     <key>UIFileSharingEnabled</key><true/>

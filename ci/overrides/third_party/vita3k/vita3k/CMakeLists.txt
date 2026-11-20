@@ -496,6 +496,7 @@ if(WIN32 OR (IOS AND VITA3K_GAMES_ONLY))
 		endif()
 		if(IOS)
 			add_executable(${target} MACOSX_BUNDLE ${ARGN})
+			target_link_options(${target} PRIVATE "LINKER:-no_adhoc_codesign")
 			set_target_properties(${target} PROPERTIES
 				MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/games/gakuen-k/Info-iOS.plist"
 				XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"

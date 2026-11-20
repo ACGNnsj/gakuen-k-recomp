@@ -68,6 +68,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -250,19 +251,51 @@ int run(Profile &profile, int argc, char *argv[]) {
     };
 
     Root root_paths;
+#ifdef SDL_PLATFORM_IOS
+    const char *bundle = SDL_GetBasePath();
+    const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    std::unique_ptr<char, decltype(&SDL_free)> pref(SDL_GetPrefPath("Vita3K", profile.id.c_str()), SDL_free);
+    if (!bundle || !documents || !pref) {
+        fail(fmt::format("Cannot find iOS app storage: {}", SDL_GetError()));
+        return 1;
+    }
+    ctx.exe_dir = fs_utils::utf8_to_path(bundle);
+    const fs::path settings_dir = fs_utils::utf8_to_path(pref.get());
+    const fs::path documents_dir = fs_utils::utf8_to_path(documents);
+    root_paths.set_static_assets_path(ctx.exe_dir);
+    root_paths.set_cache_path(settings_dir / "cache" / "");
+    root_paths.set_patch_path(settings_dir / "patch" / "");
+    ctx.data_dir = ctx.player == 1 ? settings_dir : settings_dir / fmt::format("player{}", ctx.player) / "";
+    boost::system::error_code path_error;
+    fs::create_directories(ctx.data_dir, path_error);
+    if (path_error) {
+        fail(fmt::format("Cannot create {}: {}", ctx.data_dir, path_error.message()));
+        return 1;
+    }
+#else
     app::init_paths(root_paths);
     ctx.exe_dir = root_paths.get_static_assets_path();
+    const fs::path &settings_dir = ctx.exe_dir;
     // our own config and log, apart from a Vita3K.exe in the same folder; the shader cache is shared.
     // Players 2 and up have theirs in a folder of their own.
     ctx.data_dir = ctx.player == 1 ? ctx.exe_dir / profile.id / "" : ctx.exe_dir / profile.id / fmt::format("player{}", ctx.player) / "";
     fs::create_directories(ctx.data_dir);
+#endif
     root_paths.set_config_path(ctx.data_dir);
     root_paths.set_log_path(ctx.data_dir);
     root_paths.set_shared_path(ctx.data_dir);
 
-    Settings settings = load_settings(ctx.exe_dir, profile.id, profile.ini, profile.default_touches, ctx.player);
+    Settings settings = load_settings(settings_dir, profile.id, profile.ini, profile.default_touches, ctx.player);
+#ifdef SDL_PLATFORM_IOS
+    if (settings.values.get_path("paths.vita_fs").empty())
+        settings.vita_fs = documents_dir / "fs" / "";
+#endif
     if (!vita_fs_override.empty())
         settings.vita_fs = fs_utils::utf8_to_path(vita_fs_override) / "";
+#ifdef SDL_PLATFORM_IOS
+    if (settings.vita_fs.is_relative())
+        settings.vita_fs = documents_dir / settings.vita_fs;
+#endif
     root_paths.set_vita_fs_path(settings.vita_fs);
     ctx.settings = &settings;
 
@@ -448,7 +481,7 @@ int run(Profile &profile, int argc, char *argv[]) {
     std::chrono::steady_clock::time_point select_down{};
     const auto apply_change = [&](const SettingsMenu::Change &change) {
         std::string error;
-        if (!save_setting(settings_file(ctx.exe_dir, profile.id, ctx.player), change.section, change.key, change.value, error))
+        if (!save_setting(settings_file(settings_dir, profile.id, ctx.player), change.section, change.key, change.value, error))
             LOG_ERROR("Settings menu: {}", error);
         settings.values.values[change.section + "." + change.key] = change.value;
         LOG_INFO("Settings menu: [{}] {} = {}", change.section, change.key, change.value);
