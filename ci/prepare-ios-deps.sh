@@ -14,6 +14,9 @@ if [ ! -f "$deps/openssl/lib/libssl.a" ]; then
   tar -xzf "$deps/openssl.tar.gz" -C "$deps/openssl-source" --strip-components=1
   (cd "$deps/openssl-source"
     export CC="$(xcrun --sdk iphoneos -f clang)"
+    export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
+    export CFLAGS="-isysroot $SDKROOT"
+    export LDFLAGS="-isysroot $SDKROOT"
     export CROSS_TOP="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer"
     export CROSS_SDK="$(basename "$(xcrun --sdk iphoneos --show-sdk-path)")"
     perl Configure ios64-xcrun no-shared no-tests --prefix="$deps/openssl" --libdir=lib -miphoneos-version-min=15.0
