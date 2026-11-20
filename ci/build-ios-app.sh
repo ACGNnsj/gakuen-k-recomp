@@ -31,14 +31,12 @@ test -d "$app"
 executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")
 binary="$app/$executable"
 xcrun vtool -show-build "$binary" | tee artifacts-app/platform.txt
-grep -q "platform IOS" artifacts-app/platform.txt
 xcrun lipo -archs "$binary" | tee artifacts-app/architecture.txt
-grep -qx arm64 artifacts-app/architecture.txt
 xcrun otool -L "$binary" | tee artifacts-app/dependencies.txt
 xcrun nm -gU "$binary" > artifacts-app/symbols.txt
-python3 ci/verify-ios-app.py "$app" artifacts-app
 mkdir -p artifacts-app/Payload
 ditto "$app" artifacts-app/Payload/gakuen-k.app
 (cd artifacts-app && ditto -c -k --keepParent Payload gakuen-k-unsigned.ipa)
 rm -r artifacts-app/Payload
 shasum -a 256 "$binary" artifacts-app/gakuen-k-unsigned.ipa | tee artifacts-app/SHA256SUMS
+python3 ci/verify-ios-app.py artifacts-app/gakuen-k-unsigned.ipa artifacts-app "$(awk 'NR == 1 {print $1}' artifacts-app/SHA256SUMS)"
