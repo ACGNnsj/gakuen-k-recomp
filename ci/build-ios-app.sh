@@ -20,6 +20,9 @@ cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
   -DFFMPEG_GIT_SHA=e744193 -DSDL_SHARED=OFF -DSDL_STATIC=ON \
   -DOPENSSL_ROOT_DIR="$PWD/build-ios-app/device-deps/openssl" \
   -DOPENSSL_USE_STATIC_LIBS=ON \
+  -DOPENSSL_INCLUDE_DIR="$PWD/build-ios-app/device-deps/openssl/include" \
+  -DOPENSSL_CRYPTO_LIBRARY="$PWD/build-ios-app/device-deps/openssl/lib/libcrypto.a" \
+  -DOPENSSL_SSL_LIBRARY="$PWD/build-ios-app/device-deps/openssl/lib/libssl.a" \
   -DMOLTENVK_ROOT="$PWD/build-ios-app/device-deps/MoltenVK/MoltenVK"
 cmake --build build-ios-app --target gakuen-k --parallel 3
 app=build-ios-app/bin/gakuen-k.app
