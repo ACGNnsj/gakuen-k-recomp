@@ -1,0 +1,49 @@
+name: iOS unsigned application
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app-iphoneos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Fetch private immutable build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download ios-inputs -p gk-ios-inputs.tar.gz
+          printf 'fc230ea32556535e9b662dcf2441ab119140b54f9bcc25564ab1ee039355fae7  gk-ios-inputs.tar.gz\n' | shasum -a 256 -c -
+          mkdir inputs
+          tar -xzf gk-ios-inputs.tar.gz -C inputs
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: build-ios-app
+          key: ios-app-macos15-device-v1-${{ github.run_id }}
+          restore-keys: ios-app-macos15-device-v1-
+      - name: Check bundle validation
+        run: python3 ci/test-ios-app.py
+      - name: Build real runtime and package unsigned app
+        run: bash ci/build-ios-app.sh
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: always()
+        with:
+          path: build-ios-app
+          key: ios-app-macos15-device-v1-${{ github.run_id }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: gakuen-k-iphoneos-app
+          path: |
+            artifacts-app/
+            build-ios-app/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: error
+          retention-days: 7
