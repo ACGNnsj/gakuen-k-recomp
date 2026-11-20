@@ -1,0 +1,37 @@
+name: iOS static AOT
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  aot-iphoneos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Fetch private build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download ios-inputs -p gk-ios-inputs.tar.gz
+          printf 'fc230ea32556535e9b662dcf2441ab119140b54f9bcc25564ab1ee039355fae7  gk-ios-inputs.tar.gz\n' | shasum -a 256 -c -
+          mkdir inputs
+          tar -xzf gk-ios-inputs.tar.gz -C inputs
+      - name: Compile and link nine real modules for iPhoneOS
+        run: bash ci/build-ios-aot.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: gakuen-k-iphoneos-aot
+          path: |
+            artifacts/
+            build-iphoneos/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: error
+          retention-days: 7
