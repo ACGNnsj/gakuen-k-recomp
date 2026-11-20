@@ -18,6 +18,7 @@ cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
   -DVITA3K_STATIC_AOT_GENERATED="$PWD/inputs/generated" \
   -DRECOMP_MODULES="eboot;libc;libfios2;fw_sysmodule;fw_libSceFt2;fw_libpvf;fw_libsystemgesture;fw_libscemp4;fw_libsceavplayer" \
   -DFFMPEG_GIT_SHA=e744193 -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+  -DCAPSTONE_BUILD_MACOS_THIN=ON \
   -DOPENSSL_ROOT_DIR="$PWD/build-ios-app/device-deps/openssl" \
   -DOPENSSL_USE_STATIC_LIBS=ON \
   -DOPENSSL_INCLUDE_DIR="$PWD/build-ios-app/device-deps/openssl/include" \
