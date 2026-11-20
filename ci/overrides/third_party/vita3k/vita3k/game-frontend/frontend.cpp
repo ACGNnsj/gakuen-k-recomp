@@ -63,6 +63,10 @@
 #include <stb_image.h>
 #include <stb_image_write.h>
 
+#ifdef SDL_PLATFORM_IOS
+#include <filesystem>
+#endif
+
 #include <array>
 #include <algorithm>
 #include <chrono>
@@ -77,6 +81,71 @@
 namespace game_frontend {
 
 namespace {
+
+#ifdef SDL_PLATFORM_IOS
+// Run before the emulated filesystem is opened; reject links rather than following them.
+std::string install_bundled_fs(const std::filesystem::path &source, const std::filesystem::path &destination) {
+    namespace bfs = std::filesystem;
+    bfs::path temporary;
+    try {
+        const auto checked_status = [](const bfs::path &path) {
+            const auto status = bfs::symlink_status(path);
+            if (bfs::is_symlink(status))
+                throw bfs::filesystem_error("Bundled filesystem contains a symlink", path,
+                    std::make_error_code(std::errc::too_many_symbolic_link_levels));
+            return status;
+        };
+        if (!bfs::exists(checked_status(source)))
+            return {};
+        checked_status(source.parent_path());
+        checked_status(destination.parent_path());
+        if (!bfs::is_directory(checked_status(source)))
+            throw bfs::filesystem_error("Bundled filesystem is not a directory", source,
+                std::make_error_code(std::errc::not_a_directory));
+        const auto copy = [&](const auto &self, const bfs::path &from, const bfs::path &to) -> void {
+            const auto source_status = checked_status(from);
+            const auto target_status = checked_status(to);
+            if (bfs::is_directory(source_status)) {
+                bfs::create_directory(to);
+                for (const auto &entry : bfs::directory_iterator(from))
+                    self(self, entry.path(), to / entry.path().filename());
+                return;
+            }
+            if (!bfs::is_regular_file(source_status))
+                throw bfs::filesystem_error("Unsupported bundled filesystem entry", from,
+                    std::make_error_code(std::errc::invalid_argument));
+            if (bfs::exists(target_status)) {
+                if (bfs::is_regular_file(target_status))
+                    return;
+                throw bfs::filesystem_error("Bundled filesystem file conflicts with a directory", to,
+                    std::make_error_code(std::errc::is_a_directory));
+            }
+            // A private sibling directory keeps partial files invisible and avoids stale-temp collisions.
+            for (unsigned index = 0;; ++index) {
+                const auto candidate = to.parent_path() / ("." + to.filename().string() + ".bundled-" + std::to_string(index));
+                if (bfs::create_directory(candidate)) {
+                    temporary = candidate;
+                    break;
+                }
+            }
+            bfs::copy_file(from, temporary / "data");
+            // ponytail: startup is single-writer; external concurrent filesystem mutation is unsupported.
+            if (!bfs::exists(checked_status(to)))
+                bfs::rename(temporary / "data", to);
+            bfs::remove_all(temporary);
+            temporary.clear();
+        };
+        copy(copy, source, destination);
+        return {};
+    } catch (const bfs::filesystem_error &error) {
+        if (!temporary.empty()) {
+            std::error_code ignored;
+            bfs::remove_all(temporary, ignored);
+        }
+        return error.what();
+    }
+}
+#endif
 
 void set_env(const char *name, const std::string &value) {
 #ifdef _WIN32
@@ -368,6 +437,14 @@ int run(Profile &profile, int argc, char *argv[]) {
 
 #ifdef _WIN32
     LOG_ERROR_IF(CoInitializeEx(nullptr, COINIT_MULTITHREADED) == S_FALSE, "Failed to initialize COM Library");
+#endif
+
+#ifdef SDL_PLATFORM_IOS
+    const auto install_error = install_bundled_fs((ctx.exe_dir / "bundled-fs").string(), (documents_dir / "fs").string());
+    if (!install_error.empty()) {
+        fail(fmt::format("Cannot install bundled game data: {}\nFree storage or fix the files, then launch again to retry.", install_error));
+        return 1;
+    }
 #endif
 
     EmuEnvState emuenv;
