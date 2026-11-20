@@ -15,6 +15,9 @@ ProcessorCount(CPU_COUNT)
 
 # Define the Architecture variable, right now it should only contain "x86_64" or "arm64"
 include("external/dynarmic/CMakeModules/DetectArchitecture.cmake")
+if(IOS)
+	set(CMAKE_SYSTEM_PROCESSOR "${ARCHITECTURE}")
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
