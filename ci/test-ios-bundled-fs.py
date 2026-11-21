@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -157,4 +158,6 @@ int main(int argc, char **argv) {
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        FRONTEND = Path(sys.argv.pop(1)).resolve()
     unittest.main(verbosity=2)

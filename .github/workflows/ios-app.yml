@@ -32,7 +32,7 @@ jobs:
       - name: Check bundle validation
         run: python3 ci/test-ios-app.py
       - name: Check bundled filesystem installer
-        run: python3 ci/test-ios-bundled-fs.py
+        run: python3 ci/test-ios-bundled-fs.py ci/overrides/third_party/vita3k/vita3k/game-frontend/frontend.cpp
       - name: Build real runtime and package unsigned app
         run: bash ci/build-ios-app.sh
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
