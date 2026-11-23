@@ -28,6 +28,10 @@ cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
 cmake --build build-ios-app --target gakuen-k --parallel 3
 app=build-ios-app/bin/gakuen-k.app
 test -d "$app"
+xcrun actool ci/AppIcon.xcassets --compile "$app" --platform iphoneos \
+  --minimum-deployment-target 16.3 --app-icon AppIcon \
+  --output-partial-info-plist artifacts-app/icon-info.plist
+/usr/libexec/PlistBuddy -c "Merge artifacts-app/icon-info.plist" "$app/Info.plist"
 executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")
 binary="$app/$executable"
 xcrun vtool -show-build "$binary" | tee artifacts-app/platform.txt

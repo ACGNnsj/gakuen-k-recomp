@@ -108,6 +108,11 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
         if (!bfs::is_directory(checked_status(source)))
             throw bfs::filesystem_error("Bundled filesystem is not a directory", source,
                 std::make_error_code(std::errc::not_a_directory));
+        const bfs::path l10n_data = bfs::path("ux0/app/PCSG00654/Data");
+        const bfs::path l10n_marker = destination / ".bundled-l10n-v1";
+        const bool update_l10n = bfs::is_regular_file(bfs::symlink_status(source / l10n_data / "CORE.DAT"))
+            && bfs::is_regular_file(bfs::symlink_status(source / l10n_data / "DATA.PAK"))
+            && !bfs::exists(bfs::symlink_status(l10n_marker));
         // Collect first (single-threaded walk keeps symlink checks ordered), then copy in parallel.
         std::vector<std::pair<bfs::path, bfs::path>> files;
         std::vector<bfs::path> dirs;
@@ -151,13 +156,16 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
                         return;
                     const bfs::path &from = files[i].first;
                     const bfs::path &to = files[i].second;
+                    const bfs::path relative = to.lexically_relative(destination);
+                    const bool replace = update_l10n && (relative == l10n_data / "CORE.DAT" || relative == l10n_data / "DATA.PAK");
                     bfs::path tmp;
                     try {
                         if (bfs::exists(bfs::symlink_status(to))) {
                             if (!bfs::is_regular_file(bfs::symlink_status(to)))
                                 throw bfs::filesystem_error("Bundled filesystem file conflicts with a directory", to,
                                     std::make_error_code(std::errc::is_a_directory));
-                            continue;
+                            if (!replace)
+                                continue;
                         }
                         // A private sibling directory keeps partial files invisible and avoids stale-temp collisions.
                         // Fail safe like the original: a staging name owned by a player file aborts the install.
@@ -181,7 +189,7 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
                                 std::make_error_code(std::errc::no_space_on_device));
                         bfs::copy_file(from, tmp / "data");
                         // ponytail: startup is single-writer; external concurrent filesystem mutation is unsupported.
-                        if (!bfs::exists(bfs::symlink_status(to)))
+                        if (replace || !bfs::exists(bfs::symlink_status(to)))
                             bfs::rename(tmp / "data", to);
                         bfs::remove_all(tmp, ignored);
                     } catch (const std::exception &error) {
@@ -198,6 +206,9 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
             thread.join();
         if (failed.load())
             throw std::runtime_error(first_error);
+        if (update_l10n && !bfs::create_directory(l10n_marker))
+            throw bfs::filesystem_error("Cannot mark localized resources updated", l10n_marker,
+                std::make_error_code(std::errc::file_exists));
         return {};
     } catch (const std::exception &error) {
         if (!temporary.empty()) {
