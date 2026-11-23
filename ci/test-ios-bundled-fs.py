@@ -23,7 +23,7 @@ class BundledFilesystemTest(unittest.TestCase):
             raise AssertionError("iOS bundle installer is missing")
         installer = text[start:text.index("\n#endif", start)]
         source = root / "installer.cpp"
-        source.write_text("#include <filesystem>\n#include <string>\n#include <iostream>\n" + installer + r'''
+        source.write_text("#include <filesystem>\n#include <string>\n#include <iostream>\n#include <thread>\n#include <vector>\n#include <atomic>\n#include <mutex>\n#include <system_error>\n" + installer + r'''
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
     const auto error = install_bundled_fs(argv[1], argv[2]);
