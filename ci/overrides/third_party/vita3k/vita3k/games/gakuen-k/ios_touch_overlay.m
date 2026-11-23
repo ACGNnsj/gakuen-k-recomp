@@ -69,10 +69,8 @@ static CGPoint GKDefaultCenter(int i, CGSize s) {
     self.keys = [NSMutableDictionary dictionary];
     self.held = [NSMutableSet set];
     [UIApplication sharedApplication].idleTimerDisabled = YES;
-    SDL_SYSWMinfo info;
-    SDL_zero(info);
-    if (!SDL_GetWindowWMInfo(window, &info, SDL_SYSWM_CURRENT_VERSION)) return;
-    self.uiwindow = info.info.uikit.window;
+    SDL_PropertiesID props = SDL_GetWindowProperties(window);
+    self.uiwindow = (__bridge UIWindow *)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
     if (!self.uiwindow) return;
     NSUserDefaults *defs = [NSUserDefaults standardUserDefaults];
     CGSize s = self.uiwindow.bounds.size;
