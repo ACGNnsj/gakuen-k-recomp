@@ -495,7 +495,16 @@ if(WIN32 OR (IOS AND VITA3K_GAMES_ONLY))
 			return()
 		endif()
 		if(IOS)
-			add_executable(${target} MACOSX_BUNDLE ${ARGN})
+			set(game_ios_sources ${ARGN})
+		if(target STREQUAL "gakuen-k")
+			# iOS touch controls overlay (UIKit buttons over the SDL window).
+			list(APPEND game_ios_sources "${CMAKE_CURRENT_SOURCE_DIR}/games/gakuen-k/ios_touch_overlay.m")
+			set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/games/gakuen-k/ios_touch_overlay.m" PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+		endif()
+		add_executable(${target} MACOSX_BUNDLE ${game_ios_sources})
+		if(target STREQUAL "gakuen-k")
+			target_link_libraries(${target} PRIVATE "-framework UIKit")
+		endif()
 			target_link_options(${target} PRIVATE "LINKER:-no_adhoc_codesign")
 			set_target_properties(${target} PROPERTIES
 				MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/games/gakuen-k/Info-iOS.plist"

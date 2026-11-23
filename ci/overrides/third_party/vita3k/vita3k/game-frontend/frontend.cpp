@@ -69,6 +69,8 @@
 
 #include <array>
 #include <algorithm>
+#include <atomic>
+#include <stdexcept>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -79,6 +81,10 @@
 #include <vector>
 
 namespace game_frontend {
+
+#ifdef SDL_PLATFORM_IOS
+extern "C" void gakuenk_ios_init_touch(SDL_Window *window);
+#endif
 
 namespace {
 
@@ -102,11 +108,13 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
         if (!bfs::is_directory(checked_status(source)))
             throw bfs::filesystem_error("Bundled filesystem is not a directory", source,
                 std::make_error_code(std::errc::not_a_directory));
-        const auto copy = [&](const auto &self, const bfs::path &from, const bfs::path &to) -> void {
+        // Collect first (single-threaded walk keeps symlink checks ordered), then copy in parallel.
+        std::vector<std::pair<bfs::path, bfs::path>> files;
+        std::vector<bfs::path> dirs;
+        const auto walk = [&](const auto &self, const bfs::path &from, const bfs::path &to) -> void {
             const auto source_status = checked_status(from);
-            const auto target_status = checked_status(to);
             if (bfs::is_directory(source_status)) {
-                bfs::create_directory(to);
+                dirs.push_back(to);
                 for (const auto &entry : bfs::directory_iterator(from))
                     self(self, entry.path(), to / entry.path().filename());
                 return;
@@ -114,30 +122,75 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
             if (!bfs::is_regular_file(source_status))
                 throw bfs::filesystem_error("Unsupported bundled filesystem entry", from,
                     std::make_error_code(std::errc::invalid_argument));
-            if (bfs::exists(target_status)) {
-                if (bfs::is_regular_file(target_status))
-                    return;
-                throw bfs::filesystem_error("Bundled filesystem file conflicts with a directory", to,
-                    std::make_error_code(std::errc::is_a_directory));
-            }
-            // A private sibling directory keeps partial files invisible and avoids stale-temp collisions.
-            for (unsigned index = 0;; ++index) {
-                const auto candidate = to.parent_path() / ("." + to.filename().string() + ".bundled-" + std::to_string(index));
-                if (bfs::create_directory(candidate)) {
-                    temporary = candidate;
-                    break;
-                }
-            }
-            bfs::copy_file(from, temporary / "data");
-            // ponytail: startup is single-writer; external concurrent filesystem mutation is unsupported.
-            if (!bfs::exists(checked_status(to)))
-                bfs::rename(temporary / "data", to);
-            bfs::remove_all(temporary);
-            temporary.clear();
+            files.emplace_back(from, to);
         };
-        copy(copy, source, destination);
+        walk(walk, source, destination);
+        for (const auto &dir : dirs) {
+            const auto target_status = checked_status(dir);
+            if (bfs::exists(target_status)) {
+                if (!bfs::is_directory(target_status))
+                    throw bfs::filesystem_error("Bundled filesystem dir conflicts with a file", dir,
+                        std::make_error_code(std::errc::is_a_directory));
+            } else {
+                bfs::create_directory(dir);
+            }
+        }
+        std::atomic<std::size_t> next{ 0 };
+        std::atomic<bool> failed{ false };
+        std::string first_error;
+        std::mutex error_mutex;
+        // ponytail: 4 copy workers; raise only if faster flash shows scaling.
+        const unsigned workers = std::max(1u, std::min(4u, std::thread::hardware_concurrency()));
+        std::vector<std::thread> pool;
+        for (unsigned w = 0; w < workers; ++w) {
+            pool.emplace_back([&]() {
+                std::error_code ignored;
+                for (;;) {
+                    const unsigned i = next.fetch_add(1);
+                    if (i >= files.size() || failed.load())
+                        return;
+                    const bfs::path &from = files[i].first;
+                    const bfs::path &to = files[i].second;
+                    bfs::path tmp;
+                    try {
+                        if (bfs::exists(bfs::symlink_status(to))) {
+                            if (!bfs::is_regular_file(bfs::symlink_status(to)))
+                                throw bfs::filesystem_error("Bundled filesystem file conflicts with a directory", to,
+                                    std::make_error_code(std::errc::is_a_directory));
+                            continue;
+                        }
+                        // A private sibling directory keeps partial files invisible and avoids stale-temp collisions.
+                        for (unsigned index = 0;; ++index) {
+                            const auto candidate = to.parent_path() / ("." + to.filename().string() + ".bundled-" + std::to_string(index));
+                            if (bfs::create_directory(candidate, ignored)) {
+                                tmp = candidate;
+                                break;
+                            }
+                        }
+                        if (tmp.empty())
+                            throw bfs::filesystem_error("Cannot stage bundled file", to,
+                                std::make_error_code(std::errc::no_space_on_device));
+                        bfs::copy_file(from, tmp / "data");
+                        // ponytail: startup is single-writer; external concurrent filesystem mutation is unsupported.
+                        if (!bfs::exists(bfs::symlink_status(to)))
+                            bfs::rename(tmp / "data", to);
+                        bfs::remove_all(tmp, ignored);
+                    } catch (const std::exception &error) {
+                        if (!tmp.empty())
+                            bfs::remove_all(tmp, ignored);
+                        std::lock_guard<std::mutex> guard(error_mutex);
+                        if (!failed.exchange(true))
+                            first_error = error.what();
+                    }
+                }
+            });
+        }
+        for (auto &thread : pool)
+            thread.join();
+        if (failed.load())
+            throw std::runtime_error(first_error);
         return {};
-    } catch (const bfs::filesystem_error &error) {
+    } catch (const std::exception &error) {
         if (!temporary.empty()) {
             std::error_code ignored;
             bfs::remove_all(temporary, ignored);
@@ -605,6 +658,9 @@ int run(Profile &profile, int argc, char *argv[]) {
         window = w;
         if (!window)
             return;
+#ifdef SDL_PLATFORM_IOS
+        gakuenk_ios_init_touch(window);
+#endif
         SDL_SetWindowTitle(window, ctx.window_name.c_str());
         // the game's own icon, from the player's installed copy
         const fs::path icon_path = emuenv.vita_fs_path / "ux0" / "app" / profile.title_id / "sce_sys" / "icon0.png";
