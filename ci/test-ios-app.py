@@ -5,6 +5,9 @@ import struct
 import tempfile
 from zipfile import ZipFile
 
+frontend = Path(__file__).parent / "overrides/third_party/vita3k/vita3k/game-frontend/frontend.cpp"
+assert "fs::create_directories(root_paths.get_patch_path(), path_error);" in frontend.read_text(encoding="utf-8"), "iOS must create the patch directory before get_patches iterates it"
+
 spec = importlib.util.spec_from_file_location("verify_ios_app", Path(__file__).with_name("verify-ios-app.py"))
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)

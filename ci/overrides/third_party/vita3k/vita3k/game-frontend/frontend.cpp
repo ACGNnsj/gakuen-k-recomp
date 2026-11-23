@@ -403,6 +403,11 @@ int run(Profile &profile, int argc, char *argv[]) {
         fail(fmt::format("Cannot create {}: {}", ctx.data_dir, path_error.message()));
         return 1;
     }
+    fs::create_directories(root_paths.get_patch_path(), path_error);
+    if (path_error) {
+        fail(fmt::format("Cannot create {}: {}", root_paths.get_patch_path(), path_error.message()));
+        return 1;
+    }
 #else
     app::init_paths(root_paths);
     ctx.exe_dir = root_paths.get_static_assets_path();
