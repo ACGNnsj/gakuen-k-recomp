@@ -160,8 +160,17 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
                             continue;
                         }
                         // A private sibling directory keeps partial files invisible and avoids stale-temp collisions.
+                        // Fail safe like the original: a staging name owned by a player file aborts the install.
                         for (unsigned index = 0;; ++index) {
                             const auto candidate = to.parent_path() / ("." + to.filename().string() + ".bundled-" + std::to_string(index));
+                            std::error_code probe_ec;
+                            const auto probe = bfs::symlink_status(candidate, probe_ec);
+                            if (!probe_ec) {
+                                if (bfs::is_directory(probe))
+                                    continue;
+                                throw bfs::filesystem_error("Cannot stage bundled file", to,
+                                    std::make_error_code(std::errc::file_exists));
+                            }
                             if (bfs::create_directory(candidate, ignored)) {
                                 tmp = candidate;
                                 break;
