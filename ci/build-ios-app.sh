@@ -25,7 +25,7 @@ cmake -S inputs/third_party/vita3k -B build-ios-app -G Ninja \
   -DOPENSSL_CRYPTO_LIBRARY="$PWD/build-ios-app/device-deps/openssl/lib/libcrypto.a" \
   -DOPENSSL_SSL_LIBRARY="$PWD/build-ios-app/device-deps/openssl/lib/libssl.a" \
   -DMOLTENVK_ROOT="$PWD/build-ios-app/device-deps/MoltenVK/MoltenVK"
-cmake --build build-ios-app --target gakuen-k --parallel 3 --verbose  # TEMP verbose for LTO evidence, revert after
+cmake --build build-ios-app --target gakuen-k --parallel 3
 app=build-ios-app/bin/gakuen-k.app
 test -d "$app"
 executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")
