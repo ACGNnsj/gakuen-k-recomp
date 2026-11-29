@@ -109,7 +109,7 @@ std::string install_bundled_fs(const std::filesystem::path &source, const std::f
             throw bfs::filesystem_error("Bundled filesystem is not a directory", source,
                 std::make_error_code(std::errc::not_a_directory));
         const bfs::path l10n_data = bfs::path("ux0/app/PCSG00654/Data");
-        const bfs::path l10n_marker = destination / ".bundled-l10n-v1";
+        const bfs::path l10n_marker = destination / ".bundled-l10n-v2";
         const bool update_l10n = bfs::is_regular_file(bfs::symlink_status(source / l10n_data / "CORE.DAT"))
             && bfs::is_regular_file(bfs::symlink_status(source / l10n_data / "DATA.PAK"))
             && !bfs::exists(bfs::symlink_status(l10n_marker));

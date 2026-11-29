@@ -73,22 +73,28 @@ int main(int argc, char **argv) {
         self.assertEqual((self.target / "new.bin").read_bytes(), b"new")
         self.assertFalse(any(".bundled-" in p.name for p in self.target.rglob("*")))
 
-    def test_localized_resources_replace_previous_bundle_once(self):
+    def test_localized_resources_upgrade_v1_once_and_preserve_saves(self):
         data = self.source / "ux0/app/PCSG00654/Data"
         data.mkdir(parents=True)
-        (data / "CORE.DAT").write_bytes(b"localized core")
-        (data / "DATA.PAK").write_bytes(b"localized data")
+        (data / "CORE.DAT").write_bytes(b"proofread core")
+        (data / "DATA.PAK").write_bytes(b"proofread data")
         installed = self.target / "ux0/app/PCSG00654/Data"
         installed.mkdir(parents=True)
-        (installed / "CORE.DAT").write_bytes(b"original core")
-        (installed / "DATA.PAK").write_bytes(b"original data")
+        (installed / "CORE.DAT").write_bytes(b"v1 core")
+        (installed / "DATA.PAK").write_bytes(b"v1 data")
+        (self.target / ".bundled-l10n-v1").mkdir()
+        save_path = "ux0/user/00/savedata/PCSG00654/save.bin"
+        for root, content in ((self.source, b"bundled save"), (self.target, b"player save")):
+            save = root / save_path
+            save.parent.mkdir(parents=True)
+            save.write_bytes(content)
         self.install()
-        self.assertEqual((installed / "CORE.DAT").read_bytes(), b"localized core")
-        self.assertEqual((installed / "DATA.PAK").read_bytes(), b"localized data")
-        self.assertTrue((self.target / ".bundled-l10n-v1").is_dir())
+        self.assertEqual((installed / "CORE.DAT").read_bytes(), b"proofread core")
+        self.assertEqual((installed / "DATA.PAK").read_bytes(), b"proofread data")
         (installed / "CORE.DAT").write_bytes(b"later player edit")
         self.install()
         self.assertEqual((installed / "CORE.DAT").read_bytes(), b"later player edit")
+        self.assertEqual((self.target / save_path).read_bytes(), b"player save")
 
     def test_conflict_returns_error_and_retry_completes(self):
         self.seed()
